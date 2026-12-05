@@ -1,3 +1,14 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+
+# Ruff uses the closest pyproject.toml that has a [tool.ruff] table and ignores
+# every parent one. This table keeps ruff from applying a parent project's
+# rules when the repo is checked out inside another project, so it lints the
+# same everywhere. Both values are ruff's defaults. target-version is set
+# because, when it is missing, ruff takes requires-python from a parent
+# pyproject.toml, and a 3.14 target rewrites `except (A, B):` into the
+# 3.14-only `except A, B:`.
+[tool.ruff]
+line-length = 88
+target-version = "py310"
