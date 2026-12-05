@@ -31,7 +31,9 @@ quickstart:
           step: 1
     timer:
       name: Timer
-      description: Session duration in minutes (1-240). Defaults to 60 if omitted.
+      description: >-
+        Session duration in whole minutes (1-240). If omitted, the device's Timer
+        number entity sets the duration.
       required: false
       selector:
         number:

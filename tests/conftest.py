@@ -128,6 +128,27 @@ def fake_http_client():
 
 
 @pytest.fixture
+async def make_cloud():
+    """Return a factory for ``FakeBeurerCloud``s, closed after the test.
+
+    Each cloud expects the integration's ``CLIENT_SECRET`` constant.
+    """
+    from tests.fake_beurer_cloud import FakeBeurerCloud, app_client_secret
+
+    clouds: list[FakeBeurerCloud] = []
+
+    def factory(**kwargs: Any) -> FakeBeurerCloud:
+        kwargs.setdefault("client_secret", app_client_secret())
+        cloud = FakeBeurerCloud(**kwargs)
+        clouds.append(cloud)
+        return cloud
+
+    yield factory
+    for cloud in clouds:
+        await cloud.close()
+
+
+@pytest.fixture
 def mock_hub_async(mock_device, mock_status) -> AsyncMock:
     """Return an async mock BeurerCosyNight hub for post-migration tests."""
     hub = AsyncMock(spec=BeurerCosyNight)

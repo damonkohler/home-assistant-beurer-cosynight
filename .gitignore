@@ -16,6 +16,8 @@
 !custom_components/beurer_cosynight/*.py
 !custom_components/beurer_cosynight/*.json
 !custom_components/beurer_cosynight/*.yaml
+!custom_components/beurer_cosynight/translations/
+!custom_components/beurer_cosynight/translations/*.json
 
 # Allow test infrastructure
 !tests/

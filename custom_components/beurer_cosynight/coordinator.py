@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import timedelta
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import (
@@ -29,10 +30,13 @@ class BeurerCosyNightCoordinator(DataUpdateCoordinator[Status]):
         hub: BeurerCosyNight,
         device_id: str,
         device_name: str,
+        *,
+        config_entry: ConfigEntry,
     ) -> None:
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=config_entry,
             name=f"Beurer CosyNight {device_name}",
             update_interval=UPDATE_INTERVAL,
         )
@@ -72,12 +76,15 @@ class BeurerCosyNightCoordinator(DataUpdateCoordinator[Status]):
             quickstart: The quickstart command to send.
 
         Raises:
-            HomeAssistantError: On authentication or API failure.
+            HomeAssistantError: On authentication or API failure. A rejected
+                login also opens the re-authentication flow.
         """
         try:
             status = await self.hub.quickstart(quickstart)
         except AuthError as err:
-            raise HomeAssistantError("Authentication failed") from err
+            if self.config_entry is not None:
+                self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(f"Authentication failed: {err}") from err
         except ApiError as err:
             raise HomeAssistantError(f"API error: {err}") from err
         self.async_set_updated_data(status)
@@ -87,6 +94,6 @@ class BeurerCosyNightCoordinator(DataUpdateCoordinator[Status]):
         try:
             return await self.hub.get_status(self.device_id)
         except AuthError as err:
-            raise ConfigEntryAuthFailed("Authentication failed during polling") from err
+            raise ConfigEntryAuthFailed(str(err)) from err
         except ApiError as err:
-            raise UpdateFailed(f"Error communicating with API: {err}") from err
+            raise UpdateFailed(str(err)) from err

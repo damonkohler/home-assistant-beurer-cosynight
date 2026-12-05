@@ -14,8 +14,18 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .beurer_cosynight import AiohttpClient, ApiError, AuthError, BeurerCosyNight
+from .beurer_cosynight import (
+    AiohttpClient,
+    AuthError,
+    BeurerCosyNight,
+    BeurerCosyNightError,
+    CannotConnectError,
+    LoginRejection,
+    NoDeviceAccessError,
+    forget_login_state,
+)
 from .const import DOMAIN
+from .helpers import token_path_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,34 +36,50 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
+# Form error key for each cause of a rejected email and password.
+REJECTION_ERRORS: dict[LoginRejection, str] = {
+    LoginRejection.INVALID_CREDENTIALS: "invalid_auth",
+    LoginRejection.ACCOUNT_NOT_CONFIRMED: "account_not_confirmed",
+    LoginRejection.ACCOUNT_LOCKED: "account_locked",
+    LoginRejection.PENDING_DELETION: "pending_deletion",
+}
+
 
 class BeurerCosyNightConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Beurer CosyNight."""
 
     VERSION = 1
 
-    async def _validate_credentials(
-        self, username: str, password: str
-    ) -> dict[str, str]:
-        """Validate credentials against the Beurer API.
+    async def _validate_login(self, username: str, password: str) -> str | None:
+        """Log in and list the blankets; return a form error key or None.
 
-        Returns a dict of errors (empty on success).
+        The check keeps no login state (``os.devnull``), so a rejected
+        password here does not lock the config entry.
         """
-        errors: dict[str, str] = {}
+        hub = BeurerCosyNight(
+            AiohttpClient(async_get_clientsession(self.hass)),
+            token_path=os.devnull,
+            username=username,
+            password=password,
+        )
         try:
-            session = async_get_clientsession(self.hass)
-            client = AiohttpClient(session)
-            hub = BeurerCosyNight(client, token_path=os.devnull)
             await hub.authenticate(username, password)
-        except AuthError:
-            errors["base"] = "invalid_auth"
-        except ApiError:
-            _LOGGER.exception("Failed to connect to Beurer CosyNight")
-            errors["base"] = "cannot_connect"
+            await hub.list_devices()
+        except AuthError as err:
+            return REJECTION_ERRORS[err.reason]
+        except NoDeviceAccessError:
+            return "no_device_access"
+        except CannotConnectError:
+            return "cannot_connect"
+        except BeurerCosyNightError as err:
+            _LOGGER.warning("Beurer CosyNight login check failed: %s", err)
+            return "unknown"
         except Exception:
-            _LOGGER.exception("Unexpected error during authentication")
-            errors["base"] = "unknown"
-        return errors
+            _LOGGER.exception(
+                "Unexpected error during the Beurer CosyNight login check"
+            )
+            return "unknown"
+        return None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -62,16 +88,17 @@ class BeurerCosyNightConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            errors = await self._validate_credentials(
+            error = await self._validate_login(
                 user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
             )
-            if not errors:
+            if error is None:
                 await self.async_set_unique_id(user_input[CONF_USERNAME])
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=f"Beurer CosyNight ({user_input[CONF_USERNAME]})",
                     data=user_input,
                 )
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="user",
@@ -92,12 +119,17 @@ class BeurerCosyNightConfigFlow(ConfigFlow, domain=DOMAIN):
         reauth_entry = self._get_reauth_entry()
 
         if user_input is not None:
-            errors = await self._validate_credentials(
+            error = await self._validate_login(
                 user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
             )
-            if not errors:
+            if error is None:
                 await self.async_set_unique_id(user_input[CONF_USERNAME])
                 self._abort_if_unique_id_mismatch()
+                # The entry remembers the rejected login and sends no password
+                # grant until this is cleared.
+                await self.hass.async_add_executor_job(
+                    forget_login_state, token_path_for(self.hass, reauth_entry.entry_id)
+                )
                 return self.async_update_reload_and_abort(
                     reauth_entry,
                     data={
@@ -105,6 +137,7 @@ class BeurerCosyNightConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_PASSWORD: user_input[CONF_PASSWORD],
                     },
                 )
+            errors["base"] = error
 
         schema = vol.Schema(
             {

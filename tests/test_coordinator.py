@@ -99,7 +99,11 @@ class TestQuickstartLock:
         hub = AsyncMock(spec=BeurerCosyNight)
         with patch.object(DataUpdateCoordinator, "__init__", return_value=None):
             coord = BeurerCosyNightCoordinator(
-                mock_hass, hub, MOCK_DEVICE_ID, MOCK_DEVICE_NAME
+                mock_hass,
+                hub,
+                MOCK_DEVICE_ID,
+                MOCK_DEVICE_NAME,
+                config_entry=MagicMock(),
             )
         assert isinstance(coord.quickstart_lock, asyncio.Lock)
 
@@ -107,8 +111,13 @@ class TestQuickstartLock:
         """Each coordinator instance should have its own lock."""
         hub = AsyncMock(spec=BeurerCosyNight)
         with patch.object(DataUpdateCoordinator, "__init__", return_value=None):
-            coord_a = BeurerCosyNightCoordinator(mock_hass, hub, "dev-a", "A")
-            coord_b = BeurerCosyNightCoordinator(mock_hass, hub, "dev-b", "B")
+            entry = MagicMock()
+            coord_a = BeurerCosyNightCoordinator(
+                mock_hass, hub, "dev-a", "A", config_entry=entry
+            )
+            coord_b = BeurerCosyNightCoordinator(
+                mock_hass, hub, "dev-b", "B", config_entry=entry
+            )
         assert coord_a.quickstart_lock is not coord_b.quickstart_lock
 
 
@@ -123,6 +132,7 @@ class TestExecuteQuickstart:
         coord.hass = mock_hass
         coord.hub = hub
         coord.device_id = MOCK_DEVICE_ID
+        coord.config_entry = MagicMock()
         coord.quickstart_lock = asyncio.Lock()
         coord.async_set_updated_data = MagicMock()
         return coord
@@ -181,11 +191,16 @@ class TestExecuteQuickstart:
 
         assert lock_was_held
 
-    async def test_auth_error_raises_ha_error(self, coordinator, quickstart):
-        """AuthError from hub should be wrapped in HomeAssistantError."""
+    async def test_auth_error_raises_ha_error_and_starts_reauth(
+        self, coordinator, quickstart
+    ):
+        """A rejected login is wrapped in HomeAssistantError and opens re-auth."""
         coordinator.hub.quickstart.side_effect = AuthError("bad token")
         with pytest.raises(HomeAssistantError, match="Authentication failed"):
             await coordinator.execute_quickstart(quickstart)
+        coordinator.config_entry.async_start_reauth.assert_called_once_with(
+            coordinator.hass
+        )
 
     async def test_api_error_raises_ha_error(self, coordinator, quickstart):
         """ApiError from hub should be wrapped in HomeAssistantError."""
@@ -234,6 +249,7 @@ class TestExecuteQuickstartUnlocked:
         coord.hass = mock_hass
         coord.hub = hub
         coord.device_id = MOCK_DEVICE_ID
+        coord.config_entry = MagicMock()
         coord.quickstart_lock = asyncio.Lock()
         coord.async_set_updated_data = MagicMock()
         return coord
@@ -292,11 +308,23 @@ class TestExecuteQuickstartUnlocked:
             # method does not try to re-acquire the lock.
             await coordinator.execute_quickstart_unlocked(quickstart)
 
-    async def test_auth_error_raises_ha_error(self, coordinator, quickstart):
-        """AuthError should be wrapped in HomeAssistantError."""
+    async def test_auth_error_raises_ha_error_and_starts_reauth(
+        self, coordinator, quickstart
+    ):
+        """A rejected login is wrapped in HomeAssistantError and opens re-auth."""
         coordinator.hub.quickstart.side_effect = AuthError("bad token")
         with pytest.raises(HomeAssistantError, match="Authentication failed"):
             await coordinator.execute_quickstart_unlocked(quickstart)
+        coordinator.config_entry.async_start_reauth.assert_called_once_with(
+            coordinator.hass
+        )
+
+    async def test_api_error_does_not_start_reauth(self, coordinator, quickstart):
+        """A retryable failure opens no re-auth flow."""
+        coordinator.hub.quickstart.side_effect = ApiError("timeout")
+        with pytest.raises(HomeAssistantError):
+            await coordinator.execute_quickstart_unlocked(quickstart)
+        coordinator.config_entry.async_start_reauth.assert_not_called()
 
     async def test_api_error_raises_ha_error(self, coordinator, quickstart):
         """ApiError should be wrapped in HomeAssistantError."""

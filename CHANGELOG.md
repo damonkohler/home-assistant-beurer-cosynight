@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.0.0] - 2026-12-05
+
+### Breaking Changes
+
+- **New Beurer login and backend.** Beurer stopped the old CosyNight cloud (`cosynight.azurewebsites.net`) on 2026-12-01. The integration now signs in through Beurer's central login (`sso.connect.beurer.com`) and controls the blankets through the new CosyNight backend (`cosynight.connect.beurer.com`), as the CosyNight app 1.8 does.
+- **Sign into the CosyNight app 1.8 once before upgrading.** The new login only lists blankets for an account that has signed into the app 1.8 or later. Until then, setup keeps retrying and logs that the account has no CosyNight device access.
+
+### Changed
+
+- Existing installs keep their entities and devices: the old token file is ignored and the integration logs in again with the stored email and password.
+- A rejected email and password opens re-authentication and stops further login attempts until you re-authenticate, so the integration cannot lock your Beurer account. Other login-server errors, outages and timeouts retry without asking you to re-authenticate.
+- While the integration is running and polling, a failed login request is not repeated for at least a minute (five minutes when Beurer reports too many requests, or as long as Beurer asks, up to an hour), so an outage does not send your password over and over. A login that is still valid stays in use meanwhile. When Home Assistant retries setting up the integration, those retries follow Home Assistant's own schedule.
+- The setup and re-authentication forms name the problem: wrong credentials, an unconfirmed, locked or deleted account, no CosyNight blankets on the account, Beurer unreachable, or an unexpected server answer. The form only succeeds when the account lists at least one blanket.
+- Tokens refresh after 80% of their lifetime, also across Home Assistant restarts; concurrent requests share one login.
+- Quickstart `timer` description: whole minutes (1-240), defaulting to the device's Timer number entity.
+
 ## [2.0.0] - 2026-04-05
 
 ### Breaking Changes
@@ -41,6 +57,7 @@ Initial release.
 - Per-device controls: body zone (0-9), feet zone (0-9), timer, stop button, and remaining time sensor
 - `beurer_cosynight.quickstart` service for automation and script use
 
+[3.0.0]: https://github.com/damonkohler/home-assistant-beurer-cosynight/releases/tag/v3.0.0
 [2.0.0]: https://github.com/damonkohler/home-assistant-beurer-cosynight/releases/tag/v2.0.0
 [1.1.0]: https://github.com/damonkohler/home-assistant-beurer-cosynight/releases/tag/v1.1.0
 [1.0.0]: https://github.com/damonkohler/home-assistant-beurer-cosynight/releases/tag/v1.0.0

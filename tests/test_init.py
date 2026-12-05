@@ -22,6 +22,7 @@ from custom_components.beurer_cosynight import (
 from custom_components.beurer_cosynight.beurer_cosynight import (
     ApiError,
     AuthError,
+    NoDeviceAccessError,
     Quickstart,
 )
 from custom_components.beurer_cosynight.const import (
@@ -179,23 +180,29 @@ class TestAsyncSetupEntry:
         assert call_args[0][0] == DOMAIN
         assert call_args[0][1] == "quickstart"
 
-    async def test_setup_with_no_devices_logs_warning(
-        self, mock_hass, mock_entry, mock_hub_async
+    async def test_setup_without_device_access_is_not_ready(
+        self, mock_hass, mock_entry, mock_hub_async, caplog
     ):
-        """Empty device list should log a warning and still succeed."""
-        mock_hub_async.list_devices.return_value = []
+        """An empty or refused device list retries setup and logs why."""
+        mock_hub_async.list_devices.side_effect = NoDeviceAccessError(
+            "The Beurer account has no CosyNight device access (the device list "
+            "is empty)"
+        )
 
         with (
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNight",
                 return_value=mock_hub_async,
             ),
-            patch("custom_components.beurer_cosynight._LOGGER") as mock_logger,
+            pytest.raises(ConfigEntryNotReady),
         ):
-            result = await async_setup_entry(mock_hass, mock_entry)
+            await async_setup_entry(mock_hass, mock_entry)
 
-        assert result is True
-        mock_logger.warning.assert_called_once_with("No Beurer CosyNight devices found")
+        assert any(
+            "device access" in record.getMessage() and record.levelname == "WARNING"
+            for record in caplog.records
+        )
+        assert DOMAIN not in mock_hass.data
 
     async def test_setup_does_not_re_register_quickstart_service(
         self, mock_hass, mock_entry, mock_hub_async

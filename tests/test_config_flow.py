@@ -1,332 +1,202 @@
-"""Tests for the Beurer CosyNight config flow."""
+"""Tests for the Beurer CosyNight config flow.
+
+The forms run through Home Assistant's flow manager in a real test instance
+(``tests.ha_rig``) whose HTTP sessions reach ``FakeBeurerCloud``. The error
+class of every login failure is pinned in ``test_config_flow_cloud.py``;
+this file covers the forms themselves and what a successful re-auth does to
+the entry's stored login state.
+"""
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+import json
+from pathlib import Path
+from typing import Any
 
-import pytest
+from homeassistant.config_entries import HANDLERS, SOURCE_USER, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.data_entry_flow import AbortFlow
-
-from custom_components.beurer_cosynight.beurer_cosynight import ApiError, AuthError
 from custom_components.beurer_cosynight.config_flow import BeurerCosyNightConfigFlow
 from custom_components.beurer_cosynight.const import DOMAIN
+from tests.fake_beurer_cloud import EMAIL, PASSWORD, FakeBeurerCloud, Reply
+from tests.ha_rig import EntrySpec, home_assistant, reauth_flows
+
+LOCKED_STATE = {"version": 3, "token": None, "login_rejected": "account_locked"}
 
 
-@pytest.fixture(autouse=True)
-def _patch_session():
-    """Patch async_get_clientsession to avoid HA network stack in tests."""
-    with patch(
-        "custom_components.beurer_cosynight.config_flow.async_get_clientsession",
-        return_value=MagicMock(),
-    ):
-        yield
+def add_entry(hass: HomeAssistant) -> MockConfigEntry:
+    spec = EntrySpec()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=spec.entry_id,
+        data=dict(spec.data),
+        unique_id=spec.unique_id,
+        title=spec.title,
+    )
+    entry.add_to_hass(hass)
+    return entry
 
 
-@pytest.fixture
-def flow(mock_hass):
-    """Return a config flow instance with mock hass."""
-    flow = BeurerCosyNightConfigFlow()
-    flow.hass = mock_hass
-    return flow
+def login_state_path(config_dir: Path, entry_id: str) -> Path:
+    return config_dir / ".storage" / f"beurer_cosynight_{entry_id}"
 
 
-def _make_reauth_flow(mock_hass, *, username="test@example.com", password="old_pass"):
-    """Create a config flow in reauth mode with a mock existing entry."""
-    entry = MagicMock()
-    entry.entry_id = "existing_entry_id"
-    entry.data = {"username": username, "password": password}
-    entry.unique_id = username
-    entry.title = f"Beurer CosyNight ({username})"
-
-    mock_hass.config_entries.async_get_known_entry = MagicMock(return_value=entry)
-
-    flow = BeurerCosyNightConfigFlow()
-    flow.hass = mock_hass
-    flow.context = {
-        "source": "reauth",
-        "entry_id": entry.entry_id,
-        "unique_id": username,
-    }
-
-    return flow, entry
+async def open_reauth(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+    entry.async_start_reauth(hass)
+    await hass.async_block_till_done()
+    flows = reauth_flows(hass, entry)
+    assert flows, "no re-auth flow could be started"
+    return await hass.config_entries.flow.async_configure(flows[0]["flow_id"])
 
 
-@pytest.fixture
-def reauth_flow(mock_hass):
-    """Return a config flow in reauth mode with a mock existing entry."""
-    flow, entry = _make_reauth_flow(mock_hass)
-    return flow
-
-
-class TestConfigFlowUserStep:
-    """Test the user step of the config flow."""
-
-    async def test_show_form_when_no_input(self, flow):
-        """No user_input shows the form."""
-        result = await flow.async_step_user(user_input=None)
-
-        assert result["type"] == "form"
-        assert result["step_id"] == "user"
-        assert result["errors"] == {}
-
-    async def test_successful_auth_creates_entry(self, flow):
-        """Successful authentication creates a config entry."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(return_value=None)
-            with (
-                patch.object(flow, "async_set_unique_id", new_callable=AsyncMock),
-                patch.object(flow, "_abort_if_unique_id_configured"),
-            ):
-                result = await flow.async_step_user(
-                    user_input={
-                        "username": "test@example.com",
-                        "password": "pass123",
-                    }
-                )
-
-        assert result["type"] == "create_entry"
-        assert result["title"] == "Beurer CosyNight (test@example.com)"
-        assert result["data"] == {
-            "username": "test@example.com",
-            "password": "pass123",
-        }
-
-    async def test_auth_error_shows_invalid_auth(self, flow):
-        """AuthError should map to invalid_auth error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=AuthError("bad creds")
-            )
-            result = await flow.async_step_user(
-                user_input={"username": "bad@example.com", "password": "wrong"}
-            )
-
-        assert result["type"] == "form"
-        assert result["errors"] == {"base": "invalid_auth"}
-
-    async def test_api_error_shows_cannot_connect(self, flow):
-        """ApiError should map to cannot_connect error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=ApiError("connection refused")
-            )
-            result = await flow.async_step_user(
-                user_input={"username": "test@example.com", "password": "pass"}
-            )
-
-        assert result["type"] == "form"
-        assert result["errors"] == {"base": "cannot_connect"}
-
-    async def test_unexpected_exception_maps_to_unknown(self, flow):
-        """Unexpected exceptions should show unknown error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=RuntimeError("something weird")
-            )
-            result = await flow.async_step_user(
-                user_input={"username": "test@example.com", "password": "pass"}
-            )
-
-        assert result["type"] == "form"
-        assert result["errors"] == {"base": "unknown"}
-
-    async def test_authenticate_awaited_directly(self, flow):
-        """Config flow should await authenticate directly, not via executor."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            mock_hub = MockHub.return_value
-            mock_hub.authenticate = AsyncMock(return_value=None)
-
-            with (
-                patch.object(flow, "async_set_unique_id", new_callable=AsyncMock),
-                patch.object(flow, "_abort_if_unique_id_configured"),
-            ):
-                await flow.async_step_user(
-                    user_input={
-                        "username": "test@example.com",
-                        "password": "pass123",
-                    }
-                )
-
-        mock_hub.authenticate.assert_awaited_once()
+async def submit(
+    hass: HomeAssistant, flow_id: str, username: str = EMAIL, password: str = PASSWORD
+) -> dict[str, Any]:
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {"username": username, "password": password}
+    )
+    await hass.async_block_till_done()
+    return result
 
 
 class TestFlowMetadata:
-    """Test config flow class metadata."""
-
     def test_domain(self):
-        """Config flow should be registered for the correct domain."""
-        from homeassistant.config_entries import HANDLERS
-
         assert DOMAIN in HANDLERS
 
     def test_version(self):
-        """Config flow version should be 1."""
         assert BeurerCosyNightConfigFlow.VERSION == 1
 
+    def test_english_translation_matches_strings(self):
+        """Custom integrations read translations/en.json, not strings.json."""
+        package = Path(__file__).parent.parent / "custom_components" / DOMAIN
+        strings = json.loads((package / "strings.json").read_text())
+        english = json.loads((package / "translations" / "en.json").read_text())
+        assert english == strings
 
-class TestConfigFlowReauth:
-    """Test the reauth flow."""
 
-    async def test_reauth_shows_confirm_form(self, reauth_flow):
-        """async_step_reauth should show the reauth_confirm form."""
-        result = await reauth_flow.async_step_reauth(
-            entry_data={"username": "test@example.com", "password": "old_pass"}
-        )
+class TestUserStep:
+    async def test_show_form_when_no_input(self, tmp_path, make_cloud):
+        cloud = make_cloud()
+        async with home_assistant(tmp_path, cloud) as hass:
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_USER}
+            )
 
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "user"
         assert result["errors"] == {}
+        assert cloud.requests == []
 
-    async def test_reauth_confirm_shows_form_when_no_input(self, reauth_flow):
-        """No user_input shows the reauth_confirm form."""
-        result = await reauth_flow.async_step_reauth_confirm(user_input=None)
-
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
-        assert result["errors"] == {}
-
-    async def test_reauth_confirm_prefills_username(self, reauth_flow):
-        """The reauth_confirm form should pre-fill the username."""
-        result = await reauth_flow.async_step_reauth_confirm(user_input=None)
-
-        # Check that the schema has the username defaulted to existing value
-        schema = result["data_schema"]
-        for key in schema.schema:
-            if key == "username":
-                assert key.default() == "test@example.com"
-                break
-        else:
-            pytest.fail("username field not found in schema")
-
-    async def test_reauth_confirm_success(self, mock_hass):
-        """Valid credentials update the entry and abort with reauth_successful."""
-        flow, entry = _make_reauth_flow(mock_hass)
-
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(return_value=None)
-            with (
-                patch.object(flow, "async_set_unique_id", new_callable=AsyncMock),
-                patch.object(flow, "_abort_if_unique_id_mismatch"),
-                patch.object(flow, "async_update_reload_and_abort") as mock_update,
-            ):
-                mock_update.return_value = {
-                    "type": "abort",
-                    "reason": "reauth_successful",
-                }
-                await flow.async_step_reauth_confirm(
-                    user_input={
-                        "username": "test@example.com",
-                        "password": "new_pass123",
-                    }
-                )
-
-        mock_update.assert_called_once_with(
-            entry,
-            data={
-                "username": "test@example.com",
-                "password": "new_pass123",
-            },
-        )
-
-    async def test_reauth_confirm_invalid_credentials(self, reauth_flow):
-        """Invalid credentials should show the form again with error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=AuthError("bad creds")
+    async def test_successful_login_creates_an_entry_titled_with_the_email(
+        self, tmp_path, make_cloud
+    ):
+        cloud = make_cloud()
+        async with home_assistant(tmp_path, cloud) as hass:
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_USER}
             )
-            result = await reauth_flow.async_step_reauth_confirm(
-                user_input={
-                    "username": "test@example.com",
-                    "password": "wrong_password",
-                }
-            )
+            result = await submit(hass, result["flow_id"])
 
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
-        assert result["errors"] == {"base": "invalid_auth"}
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["title"] == f"Beurer CosyNight ({EMAIL})"
+        assert result["data"] == {"username": EMAIL, "password": PASSWORD}
 
-    async def test_reauth_confirm_api_error(self, reauth_flow):
-        """ApiError should show the form again with cannot_connect error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=ApiError("connection failed")
+    async def test_same_account_twice_aborts(self, tmp_path, make_cloud):
+        cloud = make_cloud()
+        async with home_assistant(tmp_path, cloud) as hass:
+            add_entry(hass)
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_USER}
             )
-            result = await reauth_flow.async_step_reauth_confirm(
-                user_input={
-                    "username": "test@example.com",
-                    "password": "some_password",
-                }
-            )
+            result = await submit(hass, result["flow_id"])
 
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
-        assert result["errors"] == {"base": "cannot_connect"}
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
 
-    async def test_reauth_confirm_unexpected_error(self, reauth_flow):
-        """Unexpected exceptions should show the form with unknown error."""
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
-                side_effect=RuntimeError("something weird")
+    async def test_unexpected_exception_maps_to_unknown(self, tmp_path, make_cloud):
+        cloud: FakeBeurerCloud = make_cloud()
+        cloud.token_outage = Reply(exc=RuntimeError("synthetic surprise"))
+        async with home_assistant(tmp_path, cloud) as hass:
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": SOURCE_USER}
             )
-            result = await reauth_flow.async_step_reauth_confirm(
-                user_input={
-                    "username": "test@example.com",
-                    "password": "some_password",
-                }
-            )
+            result = await submit(hass, result["flow_id"])
 
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
+        assert result["type"] is FlowResultType.FORM
         assert result["errors"] == {"base": "unknown"}
 
-    async def test_reauth_confirm_shows_description_placeholders(self, reauth_flow):
-        """The reauth form should include description_placeholders with name."""
-        result = await reauth_flow.async_step_reauth_confirm(user_input=None)
 
-        assert "description_placeholders" in result
-        assert (
-            result["description_placeholders"]["name"]
-            == "Beurer CosyNight (test@example.com)"
-        )
+class TestReauth:
+    async def test_reauth_form_prefills_the_email_and_names_the_entry(
+        self, tmp_path, make_cloud
+    ):
+        cloud = make_cloud()
+        async with home_assistant(tmp_path, cloud) as hass:
+            result = await open_reauth(hass, add_entry(hass))
 
-    async def test_reauth_confirm_wrong_account_aborts(self, mock_hass):
-        """Entering credentials for a different account should abort."""
-        flow, entry = _make_reauth_flow(
-            mock_hass, username="original@example.com", password="old_pass"
-        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "reauth_confirm"
+        assert result["errors"] == {}
+        assert result["description_placeholders"] == {"name": EntrySpec().title}
+        defaults = {
+            str(key): key.default()
+            for key in result["data_schema"].schema
+            if str(key) == "username"
+        }
+        assert defaults == {"username": EMAIL}
 
-        with patch(
-            "custom_components.beurer_cosynight.config_flow.BeurerCosyNight"
-        ) as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(return_value=None)
+    async def test_successful_reauth_clears_the_remembered_rejection(
+        self, tmp_path, make_cloud
+    ):
+        """The entry sends no password grant while a rejection is stored; a
+        successful re-auth clears it, so the reloaded entry logs in."""
+        cloud = make_cloud()
+        state_file = login_state_path(tmp_path, EntrySpec().entry_id)
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps(LOCKED_STATE))
+        async with home_assistant(tmp_path, cloud) as hass:
+            entry = add_entry(hass)
+            flow = await open_reauth(hass, entry)
+            result = await submit(hass, flow["flow_id"])
+            state = entry.state
+            stored = json.loads(state_file.read_text())
 
-            async def _set_unique_id(uid, **kwargs):
-                flow.context["unique_id"] = uid
+        assert result["reason"] == "reauth_successful"
+        assert state is ConfigEntryState.LOADED, cloud.describe()
+        assert stored["login_rejected"] is None
+        assert len(cloud.password_grants) == 2, "one for the form, one for setup"
 
-            with patch.object(flow, "async_set_unique_id", side_effect=_set_unique_id):
-                with pytest.raises(AbortFlow, match="unique_id_mismatch"):
-                    await flow.async_step_reauth_confirm(
-                        user_input={
-                            "username": "different@example.com",
-                            "password": "some_password",
-                        }
-                    )
+    async def test_reauth_with_a_different_account_keeps_the_stored_state(
+        self, tmp_path, make_cloud
+    ):
+        cloud = make_cloud(email="other@example.invalid")
+        state_file = login_state_path(tmp_path, EntrySpec().entry_id)
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps(LOCKED_STATE))
+        async with home_assistant(tmp_path, cloud) as hass:
+            entry = add_entry(hass)
+            flow = await open_reauth(hass, entry)
+            result = await submit(
+                hass, flow["flow_id"], username="other@example.invalid"
+            )
+            data = dict(entry.data)
+
+        assert result["reason"] == "unique_id_mismatch"
+        assert json.loads(state_file.read_text()) == LOCKED_STATE
+        assert data == EntrySpec().data
+
+    async def test_failed_reauth_keeps_the_stored_state(self, tmp_path, make_cloud):
+        cloud = make_cloud()
+        cloud.reject_password("invalid_grant", "invalid_username_or_password")
+        state_file = login_state_path(tmp_path, EntrySpec().entry_id)
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps(LOCKED_STATE))
+        async with home_assistant(tmp_path, cloud) as hass:
+            flow = await open_reauth(hass, add_entry(hass))
+            result = await submit(hass, flow["flow_id"])
+
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": "invalid_auth"}
+        assert json.loads(state_file.read_text()) == LOCKED_STATE

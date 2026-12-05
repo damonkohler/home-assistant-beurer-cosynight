@@ -313,9 +313,9 @@ class TestQuickstartLockSerialization:
             f"Last quickstart call should have body=7 (from first "
             f"call's response), got body={last_qs.bodySetting}"
         )
-        assert (
-            last_qs.feetSetting == 8
-        ), f"Last quickstart call should have feet=8, got feet={last_qs.feetSetting}"
+        assert last_qs.feetSetting == 8, (
+            f"Last quickstart call should have feet=8, got feet={last_qs.feetSetting}"
+        )
 
 
 class TestAsyncSetupEntry:

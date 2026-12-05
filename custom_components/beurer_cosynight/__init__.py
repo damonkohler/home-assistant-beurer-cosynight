@@ -19,10 +19,11 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .beurer_cosynight import (
     AiohttpClient,
-    ApiError,
     AuthError,
     BeurerCosyNight,
+    BeurerCosyNightError,
     Quickstart,
+    forget_login_state,
 )
 from .const import (
     DOMAIN,
@@ -32,6 +33,7 @@ from .const import (
     TIMER_MIN_MINUTES,
 )
 from .coordinator import BeurerCosyNightCoordinator
+from .helpers import token_path_for
 from .number import TimerNumber
 
 _LOGGER = logging.getLogger(__name__)
@@ -60,28 +62,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Beurer CosyNight from a config entry."""
     username = entry.data[CONF_USERNAME]
     password = entry.data[CONF_PASSWORD]
-    token_path = hass.config.path(f".storage/beurer_cosynight_{entry.entry_id}")
-
-    session = async_get_clientsession(hass)
-    client = AiohttpClient(session)
     hub = BeurerCosyNight(
-        client, token_path=token_path, username=username, password=password
+        AiohttpClient(async_get_clientsession(hass)),
+        token_path=token_path_for(hass, entry.entry_id),
+        username=username,
+        password=password,
     )
 
     try:
         await hub.authenticate(username, password)
         devices = await hub.list_devices()
     except AuthError as err:
-        raise ConfigEntryAuthFailed("Invalid credentials") from err
-    except ApiError as err:
-        raise ConfigEntryNotReady(f"Error communicating with API: {err}") from err
-
-    if not devices:
-        _LOGGER.warning("No Beurer CosyNight devices found")
+        raise ConfigEntryAuthFailed(str(err)) from err
+    except BeurerCosyNightError as err:
+        # HA logs a not-ready entry only at debug level, so say why here.
+        _LOGGER.warning("Beurer CosyNight is not ready, retrying: %s", err)
+        raise ConfigEntryNotReady(str(err)) from err
 
     coordinators: dict[str, BeurerCosyNightCoordinator] = {}
     for device in devices:
-        coordinator = BeurerCosyNightCoordinator(hass, hub, device.id, device.name)
+        coordinator = BeurerCosyNightCoordinator(
+            hass, hub, device.id, device.name, config_entry=entry
+        )
         await coordinator.async_config_entry_first_refresh()
         coordinators[device.id] = coordinator
 
@@ -162,3 +164,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.services.async_remove(DOMAIN, "quickstart")
         return True
     return False
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete the removed entry's stored token and login rejection."""
+    await hass.async_add_executor_job(
+        forget_login_state, token_path_for(hass, entry.entry_id)
+    )
