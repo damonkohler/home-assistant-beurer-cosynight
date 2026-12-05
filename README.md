@@ -49,7 +49,7 @@ Version 3.0.0 moves to Beurer's new login and backend. Beurer stopped the old cl
 2. Check in the app that your blankets are listed and that you can control them.
 3. Update the integration to 3.0.0: in HACS, open **Beurer CosyNight** and download version 3.0.0; for a manual install, replace `config/custom_components/beurer_cosynight` with the 3.0.0 folder.
 4. Restart Home Assistant.
-5. Open **Settings** > **Devices & services** > **Beurer CosyNight** and check that the blanket entities are available. The integration logs in with the email and password it already has, so entity and device IDs stay the same and you are not asked to re-authenticate.
+5. Open **Settings** > **Devices & services** > **Beurer CosyNight** and check that the blanket entities are available, that no duplicate entities with a `_2` suffix appeared, and that Home Assistant shows no re-authentication notification. The integration logs in with the email and password it already has.
 
 If the entities stay unavailable, the integration keeps retrying and the Home Assistant log says why. When the log says the account has no CosyNight device access, do steps 1 and 2; the next retry picks the blankets up, or reload the integration to retry at once. When Beurer rejects the stored email and password, Home Assistant asks you to re-authenticate (see [Re-authentication](#re-authentication)).
 
@@ -65,7 +65,7 @@ When the login check fails, the setup or re-authentication form shows one of the
 - **Cannot reach Beurer's servers, or they are failing right now.** Check Home Assistant's network connection and try again later.
 - **Beurer's servers refused the request or sent an answer this integration does not understand.** Try again later. The Home Assistant log has the details, which help when you report the problem.
 
-Re-authentication can also stop with **The credentials belong to a different account.** The email you entered is not the one the integration was set up with, and the integration does not switch accounts. Re-authenticate with the original email, or remove the integration entry and add the other account as a new one.
+Re-authentication can also stop with **The credentials belong to a different account.** The email you entered is not the one the integration was set up with, and the integration does not switch accounts. Re-authenticate with the email exactly as you entered it at setup, including capital letters, or remove the integration entry and add the other account as a new one.
 
 ## Entities
 
