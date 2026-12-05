@@ -4,6 +4,7 @@
 
 ### Breaking Changes
 
+- **Upgrading:** follow the steps in the README's [Upgrading from 2.x](https://github.com/damonkohler/home-assistant-beurer-cosynight#upgrading-from-2x) section, which also explains each setup and re-authentication error.
 - **New Beurer login and backend.** Beurer stopped the old CosyNight cloud (`cosynight.azurewebsites.net`) on 2026-12-01. The integration now signs in through Beurer's central login (`sso.connect.beurer.com`) and controls the blankets through the new CosyNight backend (`cosynight.connect.beurer.com`), as the CosyNight app 1.8 does.
 - **Sign into the CosyNight app 1.8 once before upgrading.** The new login only lists blankets for an account that has signed into the app 1.8 or later. Until then, setup keeps retrying and logs that the account has no CosyNight device access.
 

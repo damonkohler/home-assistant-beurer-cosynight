@@ -43,7 +43,29 @@ If the new credentials belong to a different account than the original setup, th
 
 ### Upgrading from 2.x
 
-Version 3.0.0 moves to Beurer's new login and backend; the old cloud was stopped on 2026-12-01. Sign into the CosyNight app 1.8 once, then update the integration and restart Home Assistant. It logs in with the stored email and password; entities and devices keep their IDs.
+Version 3.0.0 moves to Beurer's new login and backend. Beurer stopped the old cloud on 2026-12-01, so 2.x no longer works. When you open an older CosyNight app, it makes you update to version 1.8.
+
+1. Update the CosyNight app to version 1.8 or later and sign in with the same Beurer account (email and password) that Home Assistant uses. Beurer's new login only lists blankets for an account that has signed into the app 1.8 at least once.
+2. Check in the app that your blankets are listed and that you can control them.
+3. Update the integration to 3.0.0: in HACS, open **Beurer CosyNight** and download version 3.0.0; for a manual install, replace `config/custom_components/beurer_cosynight` with the 3.0.0 folder.
+4. Restart Home Assistant.
+5. Open **Settings** > **Devices & services** > **Beurer CosyNight** and check that the blanket entities are available. The integration logs in with the email and password it already has, so entity and device IDs stay the same and you are not asked to re-authenticate.
+
+If the entities stay unavailable, the integration keeps retrying and the Home Assistant log says why. When the log says the account has no CosyNight device access, do steps 1 and 2; the next retry picks the blankets up, or reload the integration to retry at once. When Beurer rejects the stored email and password, Home Assistant asks you to re-authenticate (see [Re-authentication](#re-authentication)).
+
+#### Setup and re-authentication errors
+
+When the login check fails, the setup or re-authentication form shows one of these errors:
+
+- **Beurer did not accept this email and password.** Check them, for example by signing into the CosyNight app with them, and enter them again.
+- **Your Beurer account is not confirmed yet.** Open the confirmation email Beurer sent you, confirm the account, then try again.
+- **Your Beurer account is locked.** Unlock it or reset your password in the CosyNight app, then try again, with the new password if you changed it.
+- **Your Beurer account or its CosyNight app registration is waiting for deletion, so Beurer refuses the login.** No login works for this account while the deletion is pending. If you did not ask for the deletion, contact Beurer support.
+- **You are signed in, but this account has no CosyNight underblanket.** Sign into the CosyNight app 1.8 or later once with this account, check that your blankets are listed there, then try again (steps 1 and 2 above).
+- **Cannot reach Beurer's servers, or they are failing right now.** Check Home Assistant's network connection and try again later.
+- **Beurer's servers refused the request or sent an answer this integration does not understand.** Try again later. The Home Assistant log has the details, which help when you report the problem.
+
+Re-authentication can also stop with **The credentials belong to a different account.** The email you entered is not the one the integration was set up with, and the integration does not switch accounts. Re-authenticate with the original email, or remove the integration entry and add the other account as a new one.
 
 ## Entities
 
