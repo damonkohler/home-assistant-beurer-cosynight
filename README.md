@@ -4,6 +4,8 @@ Home Assistant custom integration for controlling [Beurer CosyNight](https://www
 
 ## Installation
 
+The integration needs Home Assistant 2026.10.4 or newer.
+
 ### HACS (recommended)
 
 1. Open HACS in Home Assistant

@@ -2,29 +2,40 @@
 
 ## Setup
 
+With [uv](https://docs.astral.sh/uv/), from the repository's root:
+
 ```bash
-cd /home/claude/haos-config/repos/home-assistant-beurer-cosynight
-python -m venv venv
-venv/bin/pip install -r requirements-dev.txt
+uv venv
+uv pip install -r requirements-dev.txt
 ```
+
+`.python-version` names the Python version and `requirements-dev.txt` pins every package, so the tests, ruff and mypy run on the same versions here and on GitHub. The pins are for Linux.
 
 ## Running Tests
 
 ```bash
 # All tests
-PYTHONPATH=. ./venv/bin/python -m pytest tests/ -v
+uv run --no-project pytest tests
 
 # Single file
-PYTHONPATH=. ./venv/bin/python -m pytest tests/test_number.py -v
+uv run --no-project pytest tests/test_number.py -v
 
 # Single test
-PYTHONPATH=. ./venv/bin/python -m pytest tests/test_number.py::TestTimerNumber::test_default_value -v
+uv run --no-project pytest tests/test_number.py::TestTimerNumber::test_default_value -v
 
 # With coverage
-PYTHONPATH=. ./venv/bin/python -m pytest tests/ --cov=custom_components/beurer_cosynight --cov-report=term-missing -v
+uv run --no-project pytest tests --cov=custom_components/beurer_cosynight --cov-report=term-missing
 
 # Stop on first failure
-PYTHONPATH=. ./venv/bin/python -m pytest tests/ -x -v
+uv run --no-project pytest tests -x
+```
+
+## Lint and Types
+
+```bash
+uv run --no-project ruff check .
+uv run --no-project ruff format --check .
+uv run --no-project mypy custom_components tests
 ```
 
 ## Test Structure
@@ -45,6 +56,7 @@ PYTHONPATH=. ./venv/bin/python -m pytest tests/ -x -v
 | `test_init.py` | `__init__.py` | Integration setup/unload, quickstart service handler, schema validation, platform list |
 | `test_init_cloud.py` | `__init__.py`, `coordinator.py` | Setup, polling, re-auth and restarts in a real test HA on `FakeBeurerCloud` |
 | `test_number.py` | `number.py` | `TimerNumber` entity: range/step/mode/unit, timespan conversion, state restoration, platform setup |
+| `test_repository_contract.py` | -- | What HACS and hassfest read: owner, issue page, version, minimum Home Assistant version |
 | `test_select.py` | `select.py` | `BodyZone`/`FeetZone` entities: option reading, quickstart dispatch, lock serialization, TOCTOU race prevention |
 | `test_sensor.py` | `sensor.py` | `DeviceTimerSensor` entity: native_value from coordinator, device class, platform setup |
 

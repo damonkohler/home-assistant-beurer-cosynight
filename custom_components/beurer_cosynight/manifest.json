@@ -1,11 +1,14 @@
 {
   "domain": "beurer_cosynight",
   "name": "Beurer CosyNight",
-  "codeowners": [],
+  "codeowners": [
+    "@damonkohler"
+  ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/damonkohler/home-assistant-beurer-cosynight",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/damonkohler/home-assistant-beurer-cosynight/issues",
   "requirements": [],
-  "version": "3.0.0"
+  "version": "3.0.1"
 }

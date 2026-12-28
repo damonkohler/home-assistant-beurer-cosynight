@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.1] - 2026-12-28
+
+### Changed
+
+- The integration now needs Home Assistant 2026.10.4 or newer, the version it is tested with. On an older version, stay on 3.0.0.
+- Its page in Home Assistant links to the place where you can report a problem.
+
+Your blankets, entities and settings work as in 3.0.0.
+
 ## [3.0.0] - 2026-12-05
 
 ### Breaking Changes
