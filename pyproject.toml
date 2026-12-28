@@ -1,15 +1,40 @@
+# The direct development requirements. requirements-dev.txt pins their whole
+# closure; after a change here, make it again with the command at its top.
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    # Pins the Home Assistant release the tests run against, and pytest.
+    "pytest-homeassistant-custom-component==0.13.375",
+    # .pre-commit-config.yaml names the same version.
+    "ruff==0.17.7",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# Ships no type information (no py.typed marker).
+module = ["pytest_homeassistant_custom_component.*"]
+ignore_missing_imports = true
 
 # Ruff uses the closest pyproject.toml that has a [tool.ruff] table and ignores
-# every parent one. This table keeps ruff from applying a parent project's
-# rules when the repo is checked out inside another project, so it lints the
-# same everywhere. line-length is ruff's default. target-version must be set:
-# when it is missing, ruff takes requires-python from a parent pyproject.toml,
-# and a 3.14 target rewrites `except (A, B):` into the 3.14-only
-# `except A, B:`. py313 matches the Home Assistant runtime, and an explicit
-# target also makes ruff report syntax that needs a newer Python.
+# every parent one, so the repo lints the same when it is checked out inside
+# another project.
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+# Home Assistant's Python, the one .python-version names.
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "N", "PLE2502", "SIM", "UP", "W"]
+# The formatter keeps lines short; E501 would only flag unbreakable strings.
+ignore = ["E501"]
+
+[tool.ruff.lint.pep8-naming]
+# Fields of Beurer's API, sent and read under these names.
+extend-ignore-names = ["bodySetting", "feetSetting", "requiresUpdate"]

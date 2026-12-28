@@ -10,6 +10,11 @@
 !CHANGELOG.md
 !hacs.json
 
+# Allow GitHub's checks
+!.github/
+!.github/workflows/
+!.github/workflows/checks.yml
+
 # Allow integration source
 !custom_components/
 !custom_components/beurer_cosynight/
@@ -25,3 +30,4 @@
 !tests/README.md
 !requirements-dev.txt
 !pyproject.toml
+!.python-version

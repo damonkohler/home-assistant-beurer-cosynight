@@ -8,9 +8,10 @@ repos:
       - id: check-added-large-files
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.9
+    # The version in requirements-dev.txt.
+    rev: v0.17.7
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: ["--fix"]
       - id: ruff-format
 
@@ -20,12 +21,3 @@ repos:
       - id: markdownlint
         args: ["--disable", "MD013", "--disable", "MD036", "--fix"]
         files: \.md$
-
-  - repo: local
-    hooks:
-      - id: pytest
-        name: pytest
-        entry: bash -c "./venv/bin/python3 -m pytest tests/ -q"
-        language: system
-        pass_filenames: false
-        always_run: true
