@@ -6,7 +6,6 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -21,8 +20,8 @@ from custom_components.beurer_cosynight.beurer_cosynight import (
     Status,
 )
 from custom_components.beurer_cosynight.coordinator import (
-    BeurerCosyNightCoordinator,
     UPDATE_INTERVAL,
+    BeurerCosyNightCoordinator,
 )
 
 from .conftest import MOCK_DEVICE_ID, MOCK_DEVICE_NAME

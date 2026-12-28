@@ -15,10 +15,13 @@ import dataclasses
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
-from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlowResult,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -252,7 +255,7 @@ class Forms:
 
     async def submit(
         self, flow_id: str, username: str = EMAIL, password: str = PASSWORD
-    ) -> dict[str, Any]:
+    ) -> ConfigFlowResult:
         result = await self.hass.config_entries.flow.async_configure(
             flow_id, {"username": username, "password": password}
         )
@@ -268,7 +271,7 @@ class Forms:
 
     async def error_for(
         self, failure: Failure
-    ) -> tuple[str | None, dict[str, Any], str]:
+    ) -> tuple[str | None, ConfigFlowResult, str]:
         """Submit once with ``failure`` arranged; return (error key, result, flow id)."""
         self.cloud.heal()
         failure.arrange(self.cloud)

@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import probatio as vol
 import pytest
-import voluptuous as vol
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -87,8 +87,8 @@ class TestAsyncSetupEntry:
         self, mock_hass, mock_entry
     ):
         """AuthError from hub should raise ConfigEntryAuthFailed."""
-        with patch("custom_components.beurer_cosynight.BeurerCosyNight") as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
+        with patch("custom_components.beurer_cosynight.BeurerCosyNight") as hub_class:
+            hub_class.return_value.authenticate = AsyncMock(
                 side_effect=AuthError("Invalid credentials")
             )
             with pytest.raises(ConfigEntryAuthFailed):
@@ -96,8 +96,8 @@ class TestAsyncSetupEntry:
 
     async def test_api_error_raises_config_entry_not_ready(self, mock_hass, mock_entry):
         """ApiError from hub should raise ConfigEntryNotReady."""
-        with patch("custom_components.beurer_cosynight.BeurerCosyNight") as MockHub:
-            MockHub.return_value.authenticate = AsyncMock(
+        with patch("custom_components.beurer_cosynight.BeurerCosyNight") as hub_class:
+            hub_class.return_value.authenticate = AsyncMock(
                 side_effect=ApiError("Connection failed")
             )
             with pytest.raises(ConfigEntryNotReady):
@@ -112,10 +112,10 @@ class TestAsyncSetupEntry:
             ),
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNightCoordinator"
-            ) as MockCoord,
+            ) as coordinator_class,
         ):
             coord_instance = AsyncMock()
-            MockCoord.return_value = coord_instance
+            coordinator_class.return_value = coord_instance
             result = await async_setup_entry(mock_hass, mock_entry)
 
         assert result is True
@@ -133,9 +133,9 @@ class TestAsyncSetupEntry:
             ),
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNightCoordinator"
-            ) as MockCoord,
+            ) as coordinator_class,
         ):
-            MockCoord.return_value = AsyncMock()
+            coordinator_class.return_value = AsyncMock()
             await async_setup_entry(mock_hass, mock_entry)
 
         mock_hub_async.authenticate.assert_awaited_once()
@@ -151,9 +151,9 @@ class TestAsyncSetupEntry:
             ),
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNightCoordinator"
-            ) as MockCoord,
+            ) as coordinator_class,
         ):
-            MockCoord.return_value = AsyncMock()
+            coordinator_class.return_value = AsyncMock()
             await async_setup_entry(mock_hass, mock_entry)
 
         mock_hub_async.list_devices.assert_awaited_once()
@@ -170,9 +170,9 @@ class TestAsyncSetupEntry:
             ),
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNightCoordinator"
-            ) as MockCoord,
+            ) as coordinator_class,
         ):
-            MockCoord.return_value = AsyncMock()
+            coordinator_class.return_value = AsyncMock()
             await async_setup_entry(mock_hass, mock_entry)
 
         mock_hass.services.async_register.assert_called_once()
@@ -216,9 +216,9 @@ class TestAsyncSetupEntry:
             ),
             patch(
                 "custom_components.beurer_cosynight.BeurerCosyNightCoordinator"
-            ) as MockCoord,
+            ) as coordinator_class,
         ):
-            MockCoord.return_value = AsyncMock()
+            coordinator_class.return_value = AsyncMock()
             await async_setup_entry(mock_hass, mock_entry)
 
         mock_hass.services.async_register.assert_not_called()
@@ -539,7 +539,7 @@ class TestQuickstartService:
 
 
 class TestQuickstartServiceSchema:
-    """Test the voluptuous schema for the quickstart service."""
+    """Test the schema for the quickstart service."""
 
     @pytest.fixture
     def schema(self):

@@ -6,7 +6,6 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.beurer_cosynight.beurer_cosynight import (

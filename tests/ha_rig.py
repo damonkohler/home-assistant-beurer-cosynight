@@ -24,6 +24,7 @@ from homeassistant.config_entries import (
     SOURCE_REAUTH,
     ConfigEntry,
     ConfigEntryState,
+    ConfigFlowResult,
 )
 from homeassistant.const import EVENT_HOMEASSISTANT_CLOSE
 from homeassistant.core import HomeAssistant
@@ -149,7 +150,7 @@ async def running_entry(
             spec.remember(entry)
 
 
-def reauth_flows(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
+def reauth_flows(hass: HomeAssistant, entry: ConfigEntry) -> list[ConfigFlowResult]:
     return [
         flow
         for flow in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
@@ -175,9 +176,9 @@ def entity_id(
 
 
 def ha_device_id(hass: HomeAssistant, device_id: str) -> str:
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, device_id)})
-    assert device is not None, f"no HA device for blanket {device_id}"
-    return device.id
+    devices = dr.async_get(hass).async_get_devices(identifiers={(DOMAIN, device_id)})
+    assert len(devices) == 1, f"{len(devices)} HA devices for blanket {device_id}"
+    return devices[0].id
 
 
 async def refresh_entity(hass: HomeAssistant, entity: str) -> None:

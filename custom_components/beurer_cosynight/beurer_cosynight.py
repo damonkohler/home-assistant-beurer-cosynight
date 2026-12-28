@@ -262,7 +262,7 @@ async def _error_body(resp: aiohttp.ClientResponse) -> Mapping[str, Any] | None:
     """Return an error response's JSON object, or None when it has none."""
     try:
         body = await resp.json(content_type=None)
-    except (aiohttp.ClientError, ValueError):
+    except aiohttp.ClientError, ValueError:
         return None
     return body if isinstance(body, Mapping) else None
 
@@ -419,7 +419,7 @@ def _retry_after_seconds(value: str | None, now: float) -> float | None:
         return float(text)
     try:
         when = email.utils.parsedate_to_datetime(text)
-    except (TypeError, ValueError, IndexError, OverflowError):
+    except TypeError, ValueError, IndexError, OverflowError:
         return None
     if when.tzinfo is None:
         return None

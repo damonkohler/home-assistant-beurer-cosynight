@@ -58,7 +58,7 @@ class TimerNumber(RestoreEntity, NumberEntity):
             return
         try:
             self._attr_native_value = float(last_state.state)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             self._attr_native_value = float(TIMER_DEFAULT_MINUTES)
 
 

@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
-from homeassistant.config_entries import HANDLERS, SOURCE_USER, ConfigEntryState
+from homeassistant.config_entries import (
+    HANDLERS,
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlowResult,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -43,7 +47,7 @@ def login_state_path(config_dir: Path, entry_id: str) -> Path:
     return config_dir / ".storage" / f"beurer_cosynight_{entry_id}"
 
 
-async def open_reauth(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+async def open_reauth(hass: HomeAssistant, entry: MockConfigEntry) -> ConfigFlowResult:
     entry.async_start_reauth(hass)
     await hass.async_block_till_done()
     flows = reauth_flows(hass, entry)
@@ -53,7 +57,7 @@ async def open_reauth(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, 
 
 async def submit(
     hass: HomeAssistant, flow_id: str, username: str = EMAIL, password: str = PASSWORD
-) -> dict[str, Any]:
+) -> ConfigFlowResult:
     result = await hass.config_entries.flow.async_configure(
         flow_id, {"username": username, "password": password}
     )

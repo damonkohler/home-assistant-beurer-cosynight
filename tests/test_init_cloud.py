@@ -783,7 +783,9 @@ async def test_upgrade_from_2x_keeps_entities_and_devices(tmp_path, make_cloud):
         }
         now_devices = {
             blanket_id: getattr(
-                dr.async_get(hass).async_get_device(identifiers={(DOMAIN, blanket_id)}),
+                dr.async_get(hass).async_get_device_by_identifier(
+                    (DOMAIN, blanket_id), entry.entry_id
+                ),
                 "id",
                 None,
             )
